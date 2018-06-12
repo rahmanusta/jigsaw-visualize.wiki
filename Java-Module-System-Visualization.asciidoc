@@ -1,0 +1,204 @@
+.Edge.java
+----
+public class Edge {
+    private String from;
+    private String to;
+
+    public Edge(String from, String to) {
+        this.from = from;
+        this.to = to;
+    }
+
+    public String getFrom() {
+        return from;
+    }
+
+    public void setFrom(String from) {
+        this.from = from;
+    }
+
+    public String getTo() {
+        return to;
+    }
+
+    public void setTo(String to) {
+        this.to = to;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Edge edge = (Edge) o;
+        return Objects.equals(from, edge.from) &&
+                Objects.equals(to, edge.to);
+    }
+
+    @Override
+    public int hashCode() {
+
+        return Objects.hash(from, to);
+    }
+}
+----
+
+Node.java
+----
+public class Node {
+    private String id;
+    private String label;
+
+    public Node(String moduleName) {
+        this.id = moduleName;
+        this.label = moduleName;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setLabel(String label) {
+        this.label = label;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Node node = (Node) o;
+        return Objects.equals(id, node.id) &&
+                Objects.equals(label, node.label);
+    }
+
+    @Override
+    public int hashCode() {
+
+        return Objects.hash(id, label);
+    }
+}
+----
+
+.ModuleController.java
+----
+@RestController
+public class ModuleController {
+
+    @GetMapping("/modules")
+    public Map<String, HashSet<?>> moduleInfo() {
+
+        var nodes = new HashSet<Node>();
+        var edges = new HashSet<Edge>();
+
+        fillNodeAndEdges(nodes, edges);
+
+        return Map.of("nodes", nodes, "edges", edges);
+    }
+
+    private void fillNodeAndEdges(HashSet<Node> nodes, HashSet<Edge> edges) {
+        Set<Module> modules = ModuleLayer.boot().modules();
+        for (Module module : modules) {
+            String moduleName = module.getName();
+
+            if (moduleNotContain(moduleName, "jdk")) {
+                nodes.add(new Node(moduleName));
+            }
+
+            Set<ModuleDescriptor.Requires> requires = module.getDescriptor().requires();
+            for (ModuleDescriptor.Requires require : requires) {
+                edges.add(new Edge(moduleName, require.name()));
+            }
+        }
+    }
+
+    private boolean moduleNotContain(String moduleName, String text) {
+        return !moduleName.startsWith(text);
+    }
+}
+----
+
+.module-info
+----
+module module.graph {
+    requires spring.web;
+    requires spring.boot.autoconfigure;
+    requires spring.boot;
+}
+----
+
+.index.html
+----
+<!doctype html>
+<html>
+<head>
+    <title>Module Graph</title>
+
+    <style>
+        body {
+            color: #d3d3d3;
+            font: 12pt arial;
+            background-color: #ffffff;
+        }
+
+        #mynetwork {
+            width: 1000px;
+            height: 1000px;
+            border: 1px solid #444444;
+            background-color: #dddddd;
+        }
+    </style>
+
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/fetch/2.0.4/fetch.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css" rel="stylesheet" type="text/css"/>
+
+</head>
+
+<body>
+
+<div id="mynetwork"></div>
+<script type="text/javascript">
+
+    function showGraph(json) {
+        var container = document.getElementById('mynetwork');
+        var data = {
+            nodes: json.nodes,
+            edges: json.edges
+        };
+        var options = {
+            nodes: {
+                shape: "ellipse",
+            },
+            edges: {
+                arrows: {
+                    to: {
+                        enabled: true,
+                        scaleFactor: 0.5
+                    }
+                }
+            },
+            physics: {
+                minVelocity: 0.75,
+                solver: "repulsion"
+            }
+        };
+        network = new vis.Network(container, data, options);
+    }
+
+    fetch("/modules")
+        .then(function (res) {
+            return res.json()
+        })
+        .then(showGraph);
+
+</script>
+</body>
+</html>
+----
